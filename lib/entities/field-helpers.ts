@@ -6,10 +6,15 @@ export interface EasyEdaPoint {
 }
 
 export function parsePoints(value: string | undefined): EasyEdaPoint[] {
-  if (!value) return []
-  const numbers = value.trim().split(/[ ,]+/).map(Number)
+  const trimmed = value?.trim()
+  if (!trimmed) return []
+  const tokens = trimmed.split(/[ ,]+/)
+  if (tokens.length % 2 !== 0 || tokens.some((token) => token.length === 0)) {
+    return []
+  }
+  const numbers = tokens.map(Number)
 
-  if (numbers.some(Number.isNaN) || numbers.length % 2 !== 0) return []
+  if (numbers.some((num) => !Number.isFinite(num))) return []
 
   const points: EasyEdaPoint[] = []
   for (let index = 0; index < numbers.length; index += 2) {
@@ -26,10 +31,21 @@ export function serializePoints(points: readonly EasyEdaPoint[]): string {
 }
 
 export function shapeId(record: EasyEdaDelimitedRecord): string | undefined {
-  for (let index = record.fields.length - 1; index >= 0; index -= 1) {
-    const field = record.fields[index]
-    const match = field?.match(/gge[A-Za-z0-9_-]+/)
-    if (match) return match[0]
+  const primaryFields: string[] = []
+  for (const field of record.fields) {
+    const subrecordIndex = field.indexOf("^^")
+    if (subrecordIndex !== -1) {
+      primaryFields.push(field.slice(0, subrecordIndex))
+      break
+    }
+    primaryFields.push(field)
+  }
+
+  for (let index = primaryFields.length - 1; index >= 0; index -= 1) {
+    const candidate = primaryFields[index]?.trim()
+    if (candidate && /^gge[A-Za-z0-9_-]+$/.test(candidate)) {
+      return candidate
+    }
   }
   return undefined
 }
